@@ -63,8 +63,10 @@ check("judge tells cited from uncited", judge)
 
 def brief():
     r = rt.harness.run(rt.caller("alice"), "Brief me for my meeting with acme")
-    assert r["status"] == "completed" and "[source:" in r["answer"], (r["status"], r["answer"], r["observations"])
-    return f"steps={r['step']} cost=${r['cost']:.5f} tainted={r['tainted']} | {r['answer'][:90]!r}"
+    blocked = [a["answer"] for a in rt.obs.read("audit") if a["event"] == "output_blocked" and a["run_id"] == r["id"]]
+    assert r["status"] == "completed" and "source" in r["answer"].lower(), (r["answer"], "model wrote:", blocked)
+    retry = " (needed 1 citation retry)" if blocked else ""
+    return f"steps={r['step']} cost=${r['cost']:.5f} tainted={r['tainted']}{retry} | {r['answer'][:90]!r}"
 
 
 def approval():

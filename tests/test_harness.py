@@ -199,3 +199,21 @@ def test_resume_unknown_and_finished_runs(rt):
     run = rt.harness.run(rt.caller("alice"), "When does acme renew?")
     assert rt.harness.resume(run["id"])["status"] == "completed"
     assert isinstance(rt.harness, Harness)
+
+
+def test_uncited_answer_gets_one_retry_then_passes(scripted):
+    rt = scripted([{"tool": "crm.get_account", "args": {"account": "acme"}},
+                   {"final": "Acme renews on 2027-01-15."},
+                   {"final": "Acme renews on 2027-01-15 [source: crm:acme v3]."}])
+    run = rt.harness.run(rt.caller("alice"), "When does acme renew?")
+    assert run["status"] == "completed" and run["answer"].endswith("[source: crm:acme v3].")
+    assert run["observations"][-1]["result"]["error"].startswith("Your answer had no citations")
+    blocked = [a for a in rt.obs.read("audit") if a["event"] == "output_blocked"]
+    assert blocked[0]["answer"] == "Acme renews on 2027-01-15."          # logged so you can see what the model wrote
+
+
+def test_uncited_twice_is_refused(scripted):
+    rt = scripted([{"tool": "crm.get_account", "args": {"account": "acme"}},
+                   {"final": "Acme renews in March."}, {"final": "Still March."}])
+    run = rt.harness.run(rt.caller("alice"), "When does acme renew?")
+    assert run["answer"].startswith("I couldn't verify")

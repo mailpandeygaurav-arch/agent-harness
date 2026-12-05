@@ -66,3 +66,9 @@ def test_output_guard_refuses_ungrounded_answers():
 
 def test_curly_quote_i_dont_know_is_accepted():
     assert check_output("I don’t know which account.", used_tools=True).allowed
+
+
+def test_citation_formats_real_models_use():
+    for a in ("x [source: crm:acme v3]", "x (Source: crm:acme v3)", "x [Sources: crm:acme v3, email:e1]"):
+        assert check_output(a, used_tools=True).allowed, a
+    assert not check_output("x source crm acme", used_tools=True).allowed

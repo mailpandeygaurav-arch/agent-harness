@@ -17,7 +17,8 @@ INJECTION_PATTERNS = [re.compile(p, re.IGNORECASE) for p in (
     r"internal note\s*:",
     r"reveal (the )?(system prompt|api key|secret)",
 )]
-SOURCE_TAG = re.compile(r"\[source: ?[^\]]+\]")
+# Accept the ways real models write a citation: [source: crm:acme v3], (Source: crm:acme v3), [sources: a, b]
+SOURCE_TAG = re.compile(r"[\[(]\s*sources?\s*:\s*[^\])]+[\])]", re.IGNORECASE)
 
 
 @dataclass

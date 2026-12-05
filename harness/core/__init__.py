@@ -16,7 +16,7 @@ from pathlib import Path
 from harness.core.executor import Executor
 from harness.core.validator import ActionValidator
 from harness.gateway import Caller
-from harness.gateway.guardrails import check_output, looks_like_instructions
+from harness.gateway.guardrails import check_output, looks_like_instructions, mask_pii
 from harness.router import AllModelsFailed, extract_json
 
 SYSTEM = """You are a sales assistant agent. Take ONE action per turn.
@@ -174,7 +174,10 @@ class Harness:
                 self._save(run)
                 continue
             if "final" in proposal:
-                return self._final(run, started, str(proposal["final"]))
+                done = self._final(run, started, str(proposal["final"]))
+                if done is None:              # sent back once to add citations
+                    continue
+                return done
             decision = self.validator.check(proposal, token, run["tainted"])
             name = proposal.get("tool", "?")
             if not decision.allowed:
@@ -217,11 +220,20 @@ class Harness:
         self._save(run)
         return run
 
-    def _final(self, run: dict, started: float, answer: str) -> dict:
+    def _final(self, run: dict, started: float, answer: str) -> dict | None:
+        """Output guard. An uncited answer gets ONE retry with feedback, then it is refused.
+        Returns None when the answer was sent back to the model."""
         used_tools = any(o["tool"] != "harness" for o in run["observations"])
         g = check_output(answer, used_tools)
         if not g.allowed:
-            self.obs.audit("output_blocked", run_id=run["id"], reasons=g.reasons)
+            self.obs.audit("output_blocked", run_id=run["id"], reasons=g.reasons, answer=mask_pii(answer[:500])[0])
+            if "answer not grounded in sources" in g.reasons and not run.get("cite_retry"):
+                run["cite_retry"] = True
+                run["observations"].append({"tool": "harness", "args": {}, "result": {"error": (
+                    "Your answer had no citations. Give the same answer again, citing every fact as "
+                    "[source: crm:<account> v<version>] or [source: email:<id>], using the observations above.")}})
+                self._save(run)
+                return None
         run = self._finish(run, started, "completed", g.text)
         self._remember(run)
         for hook in self.on_complete:
