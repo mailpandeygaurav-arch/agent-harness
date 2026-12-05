@@ -15,7 +15,7 @@ evals and observability. It runs offline on a fake model (no keys) and on real m
 git clone https://github.com/mailpandeygaurav-arch/agent-harness && cd agent-harness
 python -m venv .venv && source .venv/bin/activate      # Python 3.11+
 pip install -e ".[dev]"
-make test     # 64 tests (MCP + LiteLLM ones skip without those extras)
+make test     # 70 tests (MCP + LiteLLM ones skip without those extras)
 make demo     # walks through every layer
 make eval     # golden set release gate, exits 1 if it fails
 make run      # API on http://localhost:8000/docs

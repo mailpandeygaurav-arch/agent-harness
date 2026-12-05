@@ -56,7 +56,7 @@ class FakeLLM:
         self.fail_models = fail_models or set()
         self.calls: list[dict] = []
 
-    def complete(self, model: str, system: str, prompt: str, role: str) -> LLMResponse:
+    def complete(self, model: str, system: str, prompt: str, role: str, tools: list | None = None) -> LLMResponse:
         self.calls.append({"model": model, "role": role})
         if model in self.fail_models:
             raise TimeoutError(f"{model} timed out")
@@ -120,30 +120,68 @@ def _langsmith_traceable(fn):
     return traceable(run_type="llm", name="llm_call")(fn)
 
 
+def tool_name_to_api(name: str) -> str:
+    """Function names can't contain dots: crm.get_account <-> crm__get_account."""
+    return name.replace(".", "__")
+
+
+def tool_name_from_api(name: str) -> str:
+    return name.replace("__", ".")
+
+
 class LiteLLMClient:
-    """Real models through LiteLLM. Keys come from .env (GROQ_API_KEY, OPENAI_API_KEY, ...)."""
+    """Real models through LiteLLM. Keys come from .env (GROQ_API_KEY, OPENAI_API_KEY, ...).
+
+    For the act role the tools go to the model as native function definitions (models like
+    gpt-oss are trained to call tools that way). Whatever comes back is normalised to the
+    harness format: {"tool": ..., "args": ...} or {"final": ...}.
+    """
 
     def __init__(self, timeout: float = 30.0) -> None:
         self.timeout = timeout
 
     @_langsmith_traceable
-    def complete(self, model: str, system: str, prompt: str, role: str) -> LLMResponse:
+    def complete(self, model: str, system: str, prompt: str, role: str, tools: list | None = None) -> LLMResponse:
         import litellm
 
         litellm.suppress_debug_info = True
         call = dict(model=model, temperature=0, timeout=self.timeout,
                     messages=[{"role": "system", "content": system}, {"role": "user", "content": prompt}])
-        if role == "act":
+        if role == "act" and tools:
+            r = litellm.completion(**call, tools=tools, tool_choice="auto")
+            text = self._normalise(r.choices[0].message)
+        elif role == "act":
             try:
                 r = litellm.completion(**call, response_format={"type": "json_object"})
             except litellm.BadRequestError as e:
                 if "response_format" not in str(e) and "json" not in str(e).lower():
                     raise
                 r = litellm.completion(**call)  # some models reject JSON mode; the prompt still asks for JSON
+            text = r.choices[0].message.content or ""
         else:
             r = litellm.completion(**call)
+            text = r.choices[0].message.content or ""
         u = r.usage
-        return LLMResponse(r.choices[0].message.content or "", model, u.prompt_tokens, u.completion_tokens)
+        return LLMResponse(text, model, u.prompt_tokens, u.completion_tokens)
+
+    @staticmethod
+    def _normalise(msg) -> str:
+        """Native tool call -> {"tool","args"}. Text -> {"final"} (unless it is already our JSON)."""
+        calls = getattr(msg, "tool_calls", None) or []
+        if calls:
+            fn = calls[0].function                       # one action per step; the loop comes back for the next
+            args = json.loads(fn.arguments or "{}") if isinstance(fn.arguments, str) else (fn.arguments or {})
+            return json.dumps({"tool": tool_name_from_api(fn.name), "args": args})
+        content = (msg.content or "").strip()
+        if not content:
+            raise ValueError("model returned an empty reply")   # router moves on to the next approved model
+        try:
+            parsed = extract_json(content)
+            if isinstance(parsed, dict) and ("final" in parsed or "tool" in parsed):
+                return json.dumps(parsed)
+        except (json.JSONDecodeError, ValueError):
+            pass
+        return json.dumps({"final": content})
 
 
 class AllModelsFailed(Exception):
@@ -166,12 +204,13 @@ class ModelRouter:
         p = self.cfg["prices"].get(model, {"input": 0, "output": 0})
         return (r.input_tokens * p["input"] + r.output_tokens * p["output"]) / 1_000_000
 
-    def complete(self, tier: str, role: str, system: str, prompt: str) -> tuple[LLMResponse, float]:
+    def complete(self, tier: str, role: str, system: str, prompt: str,
+                 tools: list | None = None) -> tuple[LLMResponse, float]:
         """Try each approved model in the tier's chain until one answers. Returns (response, cost)."""
         errors = []
         for model in self.chains[tier]:
             try:
-                r = self.client.complete(model, system, prompt, role)
+                r = self.client.complete(model, system, prompt, role, tools=tools)
                 return r, self.price(model, r)
             except Exception as e:  # noqa: BLE001 - any provider error means: try the next model
                 errors.append(f"{model}: {e}")
@@ -179,4 +218,6 @@ class ModelRouter:
 
     def judge(self, system: str, prompt: str) -> str:
         """The pinned judge. Its version goes into every eval record."""
-        return self.client.complete(self.cfg["judge"]["model"], system, prompt, "judge").text.strip().upper()
+        raw = self.client.complete(self.cfg["judge"]["model"], system, prompt, "judge").text.upper()
+        m = re.search(r"\b(PASS|FAIL)\b", raw)        # real models add markdown or a reason; take the verdict
+        return m.group(1) if m else raw.strip()[:40]

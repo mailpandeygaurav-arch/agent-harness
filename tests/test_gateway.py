@@ -62,3 +62,7 @@ def test_output_guard_refuses_ungrounded_answers():
     assert check_output("I don't know.", used_tools=True).allowed
     assert check_output("Hello", used_tools=False).allowed
     assert not check_output("x [source: a] " + "y" * 3100, used_tools=True).allowed
+
+
+def test_curly_quote_i_dont_know_is_accepted():
+    assert check_output("I don’t know which account.", used_tools=True).allowed

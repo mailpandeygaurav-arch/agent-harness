@@ -15,6 +15,7 @@ import time
 
 from harness.config import Settings
 from harness.core import SYSTEM
+from harness.evals import OnlineSampler
 from harness.router import LiteLLMClient, extract_json
 from harness.runtime import build_runtime
 
@@ -41,18 +42,28 @@ if s.provider == "groq" and not os.getenv("GROQ_API_KEY"):
     sys.exit("GROQ_API_KEY is empty in .env")
 
 client = LiteLLMClient()
+TOOLS = build_runtime(settings=s, data_dir=tempfile.mkdtemp()).registry.specs()
 for model in s.models["eval_approved"]:
     check(f"model answers: {model}", lambda m=model: repr(client.complete(m, "Reply with one word.", "Say OK", "chat").text[:40]))
-    check(f"act role returns JSON: {model}", lambda m=model: extract_json(client.complete(
-        m, SYSTEM, 'STATE: {"request": "When does acme renew?", "observations": []}', "act").text))
+    check(f"act role calls a tool: {model}", lambda m=model: extract_json(client.complete(
+        m, SYSTEM, 'STATE: {"request": "When does acme renew?", "observations": []}', "act", tools=TOOLS).text))
 
 rt = build_runtime(settings=s, data_dir=tempfile.mkdtemp())
-check("judge answers", lambda: rt.router.judge("Reply PASS or FAIL.", "ANSWER: x [source: crm:acme v3]"))
+
+
+def judge():
+    good = rt.router.judge(OnlineSampler.JUDGE, "REQUEST: when does acme renew?\nANSWER: Acme renews 2027-01-15 [source: crm:acme v3].")
+    bad = rt.router.judge(OnlineSampler.JUDGE, "REQUEST: when does acme renew?\nANSWER: Acme renews in March, I think.")
+    assert good.startswith("PASS") and not bad.startswith("PASS"), (good, bad)
+    return f"cited -> {good[:10]}, uncited -> {bad[:10]}"
+
+
+check("judge tells cited from uncited", judge)
 
 
 def brief():
     r = rt.harness.run(rt.caller("alice"), "Brief me for my meeting with acme")
-    assert r["status"] == "completed" and "[source:" in r["answer"], r["answer"]
+    assert r["status"] == "completed" and "[source:" in r["answer"], (r["status"], r["answer"], r["observations"])
     return f"steps={r['step']} cost=${r['cost']:.5f} tainted={r['tainted']} | {r['answer'][:90]!r}"
 
 

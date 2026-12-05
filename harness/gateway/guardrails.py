@@ -60,6 +60,7 @@ def check_input(text: str, max_chars: int = 4000) -> GuardResult:
 
 def check_output(answer: str, used_tools: bool) -> GuardResult:
     """Mask PII, and refuse ungrounded answers: if tools were used, the answer must cite them."""
+    answer = answer.replace("\u2019", "'")              # real models often write don\u2019t with a curly quote
     masked, pii = mask_pii(answer, keep={"EMAIL"})  # business emails in a brief are expected
     reasons = [f"masked {p}" for p in pii]
     if used_tools and not SOURCE_TAG.search(masked) and "I don't know" not in masked:

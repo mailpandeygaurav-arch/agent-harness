@@ -21,7 +21,7 @@ class Scripted:
     def __init__(self, steps):
         self.steps, self.calls = list(steps), []
 
-    def complete(self, model, system, prompt, role):
+    def complete(self, model, system, prompt, role, tools=None):
         self.calls.append({"model": model, "role": role, "prompt": prompt})
         if role == "judge":
             return LLMResponse("PASS", model, 1, 1)
