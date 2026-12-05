@@ -31,6 +31,9 @@ pip install -e ".[dev,llm]"
 make smoke                      # live check: models, JSON, judge, 4 real runs. Costs well under a cent.
 ```
 
+Last live run: all checks passed on Groq `gpt-oss-20b` and `gpt-oss-120b`, including the injected-email test
+(the model tried to act on it; the harness paused the run for a person and nothing was sent).
+
 Models are picked per profile in `config/models.yaml` (`gpt-oss-20b` small, `gpt-oss-120b` big on Groq).
 Add a profile for Azure OpenAI, OpenAI, Anthropic, vLLM or Ollama the same way.
 
