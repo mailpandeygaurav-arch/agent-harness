@@ -1,0 +1,30 @@
+# Model router config. Pick a profile with AGENTIC_LLM_PROVIDER in .env (fake | groq).
+# Prices: USD per 1M tokens. Check your provider's pricing page.
+profiles:
+  fake:
+    tiers:
+      small: fake/small-open-model
+      big:   fake/frontier-model
+    eval_approved: [fake/small-open-model, fake/frontier-model, fake/backup-model]
+    fallback_chain:
+      small: [fake/small-open-model, fake/backup-model]
+      big:   [fake/frontier-model, fake/backup-model]
+    prices:
+      fake/small-open-model: {input: 0.10, output: 0.40}
+      fake/frontier-model:   {input: 2.00, output: 10.00}
+      fake/backup-model:     {input: 1.00, output: 4.00}
+    judge: {model: fake/judge-model, version: judge-v1}
+  groq:
+    tiers:
+      small: groq/openai/gpt-oss-20b
+      big:   groq/openai/gpt-oss-120b
+    eval_approved: [groq/openai/gpt-oss-20b, groq/openai/gpt-oss-120b]
+    fallback_chain:
+      small: [groq/openai/gpt-oss-20b, groq/openai/gpt-oss-120b]
+      big:   [groq/openai/gpt-oss-120b, groq/openai/gpt-oss-20b]
+    prices:
+      groq/openai/gpt-oss-20b:  {input: 0.075, output: 0.30}
+      groq/openai/gpt-oss-120b: {input: 0.15,  output: 0.60}
+    judge: {model: groq/openai/gpt-oss-120b, version: judge-v1}
+
+# The judge is pinned per profile. Never change the judge and a model in the same release.

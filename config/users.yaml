@@ -1,0 +1,32 @@
+# Demo users. In production this comes from your identity provider.
+# scopes: what this user is allowed to do. accounts: which CRM records they can see.
+users:
+  alice:
+    api_key_env: HARNESS_KEY_ALICE
+    default_key: alice-dev-key
+    tenant: acme-corp
+    team: sales
+    scopes: [read, write]
+    accounts: [acme, globex]
+  bob:
+    api_key_env: HARNESS_KEY_BOB
+    default_key: bob-dev-key
+    tenant: acme-corp
+    team: support
+    scopes: [read]                  # read only: write tools are never in his token
+    accounts: [globex]
+  carol:
+    api_key_env: HARNESS_KEY_CAROL
+    default_key: carol-dev-key
+    tenant: other-corp              # different tenant: sees none of acme-corp's memory
+    team: sales
+    scopes: [read, write]
+    accounts: [initech]
+
+approvers:                          # step-up tokens for human approval -> who is approving
+  manager-otp: manager
+  alice-otp: alice                  # alice can approve others' runs, never her own
+
+team_daily_budget_usd:
+  sales: 5.0
+  support: 2.0

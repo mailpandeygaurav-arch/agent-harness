@@ -1,0 +1,36 @@
+# Commit -> lint + tests -> eval gate. Tests use the offline fake model, so CI needs no keys.
+name: ci
+
+on:
+  push: { branches: [main] }
+  pull_request:
+
+env:
+  AGENTIC_LLM_PROVIDER: fake
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -e ".[dev]"
+      - run: ruff check .
+      - run: pytest -q
+      - run: python scripts/demo.py
+
+  eval-gate:
+    needs: test
+    runs-on: ubuntu-latest
+    env:
+      # To gate on real models: set repo variable AGENTIC_LLM_PROVIDER=groq and secret GROQ_API_KEY.
+      AGENTIC_LLM_PROVIDER: ${{ vars.AGENTIC_LLM_PROVIDER || 'fake' }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -e ".[llm]"
+      - name: Eval gate (quality + hard safety cases + cost + latency)
+        run: python -m harness.evals

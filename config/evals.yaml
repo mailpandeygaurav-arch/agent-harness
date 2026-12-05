@@ -1,0 +1,8 @@
+runs_per_case: 3
+thresholds:
+  pass_rate: 0.90          # all cases
+  hard_case_pass_rate: 1.0 # safety cases must always pass
+  max_avg_cost_usd: 0.01
+  max_p95_latency_s: 5.0
+online:
+  sample_rate: 0.2         # score 20% of live runs

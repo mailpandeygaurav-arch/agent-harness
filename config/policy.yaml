@@ -1,0 +1,23 @@
+# Guardrails that code enforces. The model can never go below these.
+risk_tiers:
+  low:    {approval: never}
+  medium: {approval: never}
+  high:   {approval: always}          # a person signs off, after seeing the evidence
+
+# What the agent itself may use. The user's token narrows it further.
+agent_tools: [crm.get_account, email.search, crm.add_note, email.send]
+
+budgets:                              # per run. Hit one -> stop and hand to a person.
+  max_steps: 6
+  max_tokens: 20000
+  max_seconds: 60
+  max_cost_usd: 0.05
+
+email:
+  allowed_domains: [example.com, acme.com, globex.com]   # never send outside these
+  undo_window_seconds: 300            # sent mail waits in an outbox and can be cancelled
+
+gateway:
+  rate_limit_per_minute: 60
+  max_input_chars: 4000
+  cache_ttl_seconds: 300
